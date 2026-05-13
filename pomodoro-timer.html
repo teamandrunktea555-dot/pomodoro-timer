@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --bg: #0f0f14;
+    --surface: #1a1a24;
+    --text: #e8e8ef;
+    --text-secondary: #8888a0;
+    --accent: #ff6b6b;
+    --accent-glow: rgba(255, 107, 107, 0.3);
+    --work: #ff6b6b;
+    --short-break: #4ecdc4;
+    --long-break: #5b7fff;
+    --ring-bg: #252536;
+    --ring-track: #2a2a3d;
+    --border: #2a2a3d;
+    --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  /* Background ambient gradient */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at center, rgba(255, 107, 107, 0.04) 0%, transparent 60%),
+                radial-gradient(ellipse at 30% 70%, rgba(94, 205, 196, 0.03) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* Mode tabs */
+  .tabs {
+    display: flex;
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  .tab {
+    padding: 10px 22px;
+    border-radius: 13px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    background: var(--ring-bg);
+    color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  /* Timer ring */
+  .timer-container {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+
+  .timer-ring {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke 0.4s ease;
+    filter: drop-shadow(0 0 12px var(--accent-glow));
+  }
+
+  .timer-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .time {
+    font-size: 68px;
+    font-weight: 200;
+    letter-spacing: -2px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    line-height: 1;
+  }
+
+  .status-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  }
+
+  .btn:hover {
+    background: var(--ring-bg);
+    border-color: #3a3a50;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-play {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    font-size: 28px;
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+
+  .btn-play:hover {
+    background: #ff7b7b;
+    border-color: #ff7b7b;
+  }
+
+  .btn-play.paused {
+    background: var(--surface);
+    border-color: var(--border);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  }
+
+  .btn-play.paused:hover {
+    background: var(--ring-bg);
+  }
+
+  .btn-secondary {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    font-size: 16px;
+  }
+
+  /* Session counter */
+  .session-info {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .session-dots {
+    display: flex;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ring-track);
+    transition: all 0.3s ease;
+  }
+
+  .dot.completed {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .session-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* Settings */
+  .settings {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .setting-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .setting-label {
+    font-size: 10px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .setting-value {
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    cursor: pointer;
+    padding: 4px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    min-width: 48px;
+    text-align: center;
+    transition: all 0.2s ease;
+  }
+
+  .setting-value:hover {
+    border-color: var(--accent);
+    background: var(--ring-bg);
+  }
+
+  /* Notification */
+  .notification {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 16px 28px;
+    font-size: 15px;
+    font-weight: 500;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .notification.show {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .notification-icon {
+    font-size: 22px;
+  }
+
+  /* Title bar (for window dragging when used in Electron-like wrappers) */
+  .title-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 32px;
+    -webkit-app-region: drag;
+    z-index: 50;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .running .time {
+    animation: none;
+  }
+
+  .running .status-label {
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  /* Custom editable input */
+  .setting-edit {
+    position: relative;
+  }
+
+  .setting-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    background: var(--surface);
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 500;
+    text-align: center;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    outline: none;
+    display: none;
+  }
+
+  .setting-input.visible {
+    display: block;
+  }
+
+  .setting-value.hidden {
+    visibility: hidden;
+  }
+</style>
+</head>
+<body>
+  <div class="title-bar"></div>
+
+  <div class="app">
+    <!-- Mode tabs -->
+    <div class="tabs">
+      <button class="tab active" data-mode="work">专注</button>
+      <button class="tab" data-mode="short-break">短休息</button>
+      <button class="tab" data-mode="long-break">长休息</button>
+    </div>
+
+    <!-- Timer -->
+    <div class="timer-container" id="timerContainer">
+      <svg class="timer-ring" viewBox="0 0 320 320">
+        <circle class="ring-bg" cx="160" cy="160" r="148" />
+        <circle class="ring-progress" id="ringProgress" cx="160" cy="160" r="148"
+                stroke-dasharray="929.91" stroke-dashoffset="0" />
+      </svg>
+      <div class="timer-text">
+        <div class="time" id="timeDisplay">25:00</div>
+        <div class="status-label" id="statusLabel">准备开始</div>
+      </div>
+    </div>
+
+    <!-- Session dots -->
+    <div class="session-info">
+      <span class="session-label">今日番茄</span>
+      <div class="session-dots" id="sessionDots">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn btn-secondary" id="btnReset" title="重置">⟲</button>
+      <button class="btn btn-play paused" id="btnPlay" title="开始">
+        <span id="playIcon">▶</span>
+      </button>
+      <button class="btn btn-secondary" id="btnSkip" title="跳过">⏭</button>
+    </div>
+
+    <!-- Time settings -->
+    <div class="settings">
+      <div class="setting-group">
+        <span class="setting-label">专注</span>
+        <div class="setting-edit">
+          <span class="setting-value" id="workTimeDisplay" data-key="work">25</span>
+          <input class="setting-input" id="workTimeInput" type="number" min="1" max="60" value="25">
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">短休</span>
+        <div class="setting-edit">
+          <span class="setting-value" id="shortBreakDisplay" data-key="short-break">5</span>
+          <input class="setting-input" id="shortBreakInput" type="number" min="1" max="30" value="5">
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">长休</span>
+        <div class="setting-edit">
+          <span class="setting-value" id="longBreakDisplay" data-key="long-break">15</span>
+          <input class="setting-input" id="longBreakInput" type="number" min="1" max="60" value="15">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification toast -->
+  <div class="notification" id="notification">
+    <span class="notification-icon" id="notifIcon">🍅</span>
+    <span id="notifText">时间到！</span>
+  </div>
+
+  <script>
+    // ── State ──────────────────────────────
+    const CIRCUMFERENCE = 2 * Math.PI * 148; // ~929.91
+
+    const state = {
+      mode: 'work',
+      durations: { work: 25, 'short-break': 5, 'long-break': 15 },
+      timeLeft: 25 * 60,
+      totalSeconds: 25 * 60,
+      running: false,
+      sessions: 0,
+      intervalId: null,
+      audioCtx: null,
+    };
+
+    // ── DOM refs ──────────────────────────
+    const $time = document.getElementById('timeDisplay');
+    const $status = document.getElementById('statusLabel');
+    const $ring = document.getElementById('ringProgress');
+    const $btnPlay = document.getElementById('btnPlay');
+    const $playIcon = document.getElementById('playIcon');
+    const $tabs = document.querySelectorAll('.tab');
+    const $dots = document.querySelectorAll('#sessionDots .dot');
+    const $notification = document.getElementById('notification');
+    const $notifText = document.getElementById('notifText');
+    const $notifIcon = document.getElementById('notifIcon');
+    const $timerContainer = document.getElementById('timerContainer');
+
+    // ── Display ───────────────────────────
+    function formatTime(seconds) {
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateDisplay() {
+      $time.textContent = formatTime(state.timeLeft);
+
+      const progress = state.timeLeft / state.totalSeconds;
+      $ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+
+      document.title = `${formatTime(state.timeLeft)} - 番茄钟`;
+
+      const modeNames = { work: '专注中', 'short-break': '短休息', 'long-break': '长休息' };
+      $status.textContent = state.running ? modeNames[state.mode] : '准备开始';
+    }
+
+    function updateDots() {
+      $dots.forEach((dot, i) => {
+        dot.classList.toggle('completed', i < state.sessions % 4);
+      });
+    }
+
+    function setModeColors() {
+      const colors = {
+        work: { main: '#ff6b6b', glow: 'rgba(255, 107, 107, 0.3)', icon: '🍅' },
+        'short-break': { main: '#4ecdc4', glow: 'rgba(78, 205, 196, 0.3)', icon: '☕' },
+        'long-break': { main: '#5b7fff', glow: 'rgba(91, 127, 255, 0.3)', icon: '🌴' },
+      };
+      const c = colors[state.mode];
+      document.documentElement.style.setProperty('--accent', c.main);
+      document.documentElement.style.setProperty('--accent-glow', c.glow);
+      $ring.style.stroke = c.main;
+    }
+
+    function updateTabUI() {
+      $tabs.forEach(t => {
+        t.classList.toggle('active', t.dataset.mode === state.mode);
+      });
+    }
+
+    // ── Timer ─────────────────────────────
+    function tick() {
+      if (state.timeLeft <= 0) {
+        complete();
+        return;
+      }
+      state.timeLeft--;
+      updateDisplay();
+    }
+
+    function start() {
+      if (state.running) return;
+      state.running = true;
+      state.intervalId = setInterval(tick, 1000);
+      $btnPlay.classList.remove('paused');
+      $playIcon.textContent = '⏸';
+      $timerContainer.classList.add('running');
+      updateDisplay();
+    }
+
+    function pause() {
+      state.running = false;
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+      $btnPlay.classList.add('paused');
+      $playIcon.textContent = '▶';
+      $timerContainer.classList.remove('running');
+      updateDisplay();
+    }
+
+    function reset() {
+      pause();
+      state.timeLeft = state.durations[state.mode] * 60;
+      state.totalSeconds = state.timeLeft;
+      updateDisplay();
+    }
+
+    function complete() {
+      pause();
+
+      const modeNames = { work: '专注结束！休息一下吧 ☕', 'short-break': '休息结束！继续加油 💪', 'long-break': '休息结束！准备新一轮 🚀' };
+
+      if (state.mode === 'work') {
+        state.sessions++;
+        updateDots();
+        showNotification('🍅', modeNames.work);
+        // After 4 work sessions, suggest long break
+        if (state.sessions % 4 === 0) {
+          switchMode('long-break');
+        } else {
+          switchMode('short-break');
+        }
+      } else {
+        showNotification('✅', modeNames[state.mode]);
+        switchMode('work');
+      }
+
+      // Auto-start next session
+      setTimeout(() => start(), 800);
+    }
+
+    function switchMode(mode) {
+      state.mode = mode;
+      state.timeLeft = state.durations[mode] * 60;
+      state.totalSeconds = state.timeLeft;
+      setModeColors();
+      updateTabUI();
+      updateDisplay();
+      $status.textContent = '准备开始';
+    }
+
+    // ── Audio ─────────────────────────────
+    function playChime() {
+      try {
+        if (!state.audioCtx) {
+          state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        const ctx = state.audioCtx;
+
+        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.4);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.15);
+          osc.stop(ctx.currentTime + i * 0.15 + 0.4);
+        });
+      } catch (e) {
+        // Audio not available
+      }
+    }
+
+    function showNotification(icon, text) {
+      $notifIcon.textContent = icon;
+      $notifText.textContent = text;
+      $notification.classList.add('show');
+      playChime();
+      setTimeout(() => $notification.classList.remove('show'), 2500);
+    }
+
+    // ── Event handlers ────────────────────
+    $btnPlay.addEventListener('click', () => {
+      if (state.running) {
+        pause();
+      } else {
+        // If timer is at zero, reset first
+        if (state.timeLeft <= 0) {
+          state.timeLeft = state.durations[state.mode] * 60;
+          state.totalSeconds = state.timeLeft;
+        }
+        // Ensure audio context is unlocked on user gesture
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+        start();
+      }
+    });
+
+    document.getElementById('btnReset').addEventListener('click', reset);
+    document.getElementById('btnSkip').addEventListener('click', () => {
+      pause();
+      complete();
+    });
+
+    $tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        if (state.mode === tab.dataset.mode) return;
+        pause();
+        switchMode(tab.dataset.mode);
+      });
+    });
+
+    // Settings: click to edit
+    document.querySelectorAll('.setting-value').forEach(el => {
+      el.addEventListener('click', () => {
+        const key = el.dataset.key;
+        const input = document.getElementById(
+          key === 'work' ? 'workTimeInput' :
+          key === 'short-break' ? 'shortBreakInput' : 'longBreakInput'
+        );
+        el.classList.add('hidden');
+        input.classList.add('visible');
+        input.value = state.durations[key];
+        input.focus();
+        input.select();
+      });
+    });
+
+    document.querySelectorAll('.setting-input').forEach(input => {
+      const key = input.id === 'workTimeInput' ? 'work' :
+                  input.id === 'shortBreakInput' ? 'short-break' : 'long-break';
+
+      const save = () => {
+        const val = parseInt(input.value, 10);
+        if (val >= 1 && val <= 60) {
+          state.durations[key] = val;
+          const display = document.getElementById(
+            key === 'work' ? 'workTimeDisplay' :
+            key === 'short-break' ? 'shortBreakDisplay' : 'longBreakDisplay'
+          );
+          display.textContent = val;
+          if (state.mode === key) {
+            state.timeLeft = val * 60;
+            state.totalSeconds = val * 60;
+            updateDisplay();
+          }
+        }
+        input.classList.remove('visible');
+        document.getElementById(
+          key === 'work' ? 'workTimeDisplay' :
+          key === 'short-break' ? 'shortBreakDisplay' : 'longBreakDisplay'
+        ).classList.remove('hidden');
+      };
+
+      input.addEventListener('blur', save);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { input.blur(); }
+        if (e.key === 'Escape') {
+          input.value = state.durations[key];
+          input.blur();
+        }
+      });
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return; // Don't capture when editing
+      switch (e.code) {
+        case 'Space':
+          e.preventDefault();
+          $btnPlay.click();
+          break;
+        case 'KeyR':
+          reset();
+          break;
+        case 'KeyS':
+          document.getElementById('btnSkip').click();
+          break;
+        case 'Digit1':
+          pause();
+          switchMode('work');
+          break;
+        case 'Digit2':
+          pause();
+          switchMode('short-break');
+          break;
+        case 'Digit3':
+          pause();
+          switchMode('long-break');
+          break;
+      }
+    });
+
+    // ── Init ──────────────────────────────
+    setModeColors();
+    updateDisplay();
+    updateDots();
+  </script>
+</body>
+</html>
